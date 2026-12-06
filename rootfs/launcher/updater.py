@@ -10,7 +10,7 @@ VERSION_FILE    = Path(os.environ.get("HOME", ".")) / ".mintkit" / "version.txt"
 PENDING_FILE    = Path(os.environ.get("HOME", ".")) / ".mintkit" / "pending_update.json"
 
 # Fallback list, used only when the server has no manifest.json yet.
-LAUNCHER_FILES = ["mintos.py", "updater.py", "inputbridge.py", "screenshot.py", "parental.py", "settings.py", "themes.py", "battery.py", "splash.py", "sleep_timer.py", "screensaver.py", "mintcalc.py", "pisugar.py", "achievements.py", "desktop.py", "friends_ui.py", "mintshell.py", "overlay.py", "savestates.py", "scores.py", "sideload.py", "themes_ui.py", "mintfb.py", "sitecustomize.py", "mintsetup.py"]
+LAUNCHER_FILES = ["mintos.py", "updater.py", "inputbridge.py", "screenshot.py", "parental.py", "settings.py", "themes.py", "battery.py", "splash.py", "sleep_timer.py", "screensaver.py", "mintcalc.py", "pisugar.py", "achievements.py", "desktop.py", "friends_ui.py", "mintshell.py", "overlay.py", "savestates.py", "scores.py", "sideload.py", "themes_ui.py", "mintfb.py", "sitecustomize.py", "mintsetup.py", "menu_music.py", "app_style.py"]
 
 # The manifest is what makes the file list server driven. Without it, adding a
 # filename to LAUNCHER_FILES only takes effect one release late, because
@@ -19,7 +19,7 @@ MANIFEST_URL = f"{LAUNCHER_BASE}/manifest.json"
 
 # Large non-.py files served from LAUNCHER_BASE/assets/. Fetched only when
 # missing, so adding one here costs nothing on devices that already have it.
-LAUNCHER_ASSETS = ["setup.ogg"]
+LAUNCHER_ASSETS = ["setup.ogg", "menu.mp3"]
 VERSION_URL  = f"{LAUNCHER_BASE}/version.txt"
 APPS_BASE    = "https://pocketmint.crystal-kitsune-studios.com/apps"
 APPS_DIR     = Path("/home/mintkit/games")
@@ -145,6 +145,8 @@ def apply_app_update(app_files):
         return failed
     for rel in app_files:
         dest = APPS_DIR / rel
+        if not (dest.parent / "game.json").is_file():
+            continue
         tmp  = Path(str(dest) + ".ota")
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -163,7 +165,7 @@ def apply_app_update(app_files):
     return failed
 
 
-def fetch_missing_assets():
+def fetch_missing_assets(names=None):
     """Fetch launcher assets that are absent locally.
 
     Assets are large and do not change between releases, so re-downloading
@@ -171,7 +173,7 @@ def fetch_missing_assets():
     failure here must never fail an update: the music is cosmetic.
     """
     adir = LAUNCHER_DIR / "assets"
-    for name in LAUNCHER_ASSETS:
+    for name in LAUNCHER_ASSETS if names is None else names:
         dest = adir / name
         if dest.exists() and dest.stat().st_size > 0:
             continue

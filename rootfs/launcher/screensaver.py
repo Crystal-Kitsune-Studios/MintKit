@@ -63,11 +63,11 @@ WARN_SECS = 10
 DEFAULT_MODE = "bounce"
 
 _FALLBACK = {
-    "bg": (10, 26, 16),
-    "accent": (61, 204, 112),
-    "text": (180, 240, 195),
-    "dim": (90, 150, 105),
-    "gold": (240, 200, 60),
+    "bg": (7, 19, 14),
+    "accent": (99, 230, 162),
+    "text": (240, 255, 246),
+    "dim": (141, 181, 157),
+    "gold": (255, 215, 148),
 }
 
 _FONT_CACHE = {}
@@ -99,6 +99,8 @@ def _palette():
             pal = th.get() or {}
         except Exception:
             pal = {}
+    if not isinstance(pal, dict):
+        pal = {}
     out = dict(_FALLBACK)
     for key in out:
         val = pal.get(key)
@@ -107,6 +109,15 @@ def _palette():
                 out[key] = (int(val[0]), int(val[1]), int(val[2]))
             except Exception:
                 pass
+    if "text" not in pal:
+        white = pal.get("white")
+        if isinstance(white, (tuple, list)) and len(white) >= 3:
+            try:
+                out["text"] = tuple(int(white[i]) for i in range(3))
+            except Exception:
+                pass
+    if "gold" not in pal and "accent" in pal:
+        out["gold"] = tuple(int(c * 0.65 + 255 * 0.35) for c in out["accent"])
     return out
 
 
@@ -114,16 +125,36 @@ class Bounce:
     """The one everybody actually wants. Corner hits are counted."""
 
     NAME = "bounce"
-    WORDMARK = "POCKETMINT"
+    WORDMARK = "MINTKIT"
+    TRAIL = 12
 
     def __init__(self, w, h, col):
         self.w, self.h, self.col = w, h, col
-        font = _font(max(20, int(h * 0.09)), True)
+        font = _font(max(22, int(h * 0.085)), True)
+        small = _font(max(10, int(h * 0.025)))
         order = ("accent", "text", "gold", "dim")
-        self.imgs = [font.render(self.WORDMARK, True, col[k]) for k in order]
+        self.iw = font.size(self.WORDMARK)[0] + 78
+        self.ih = max(62, font.get_height() + 28)
+        self.imgs = []
+        for key in order:
+            color = col[key]
+            image = pygame.Surface((self.iw, self.ih))
+            image.fill(col["bg"])
+            pygame.draw.rect(image, col["dim"], (0, 0, self.iw, self.ih), 1)
+            pygame.draw.rect(image, color, (0, 0, 4, self.ih))
+            icon_center = (30, self.ih // 2)
+            pygame.draw.circle(image, color, icon_center, 14)
+            pygame.draw.circle(image, col["bg"], icon_center, 7)
+            pygame.draw.line(
+                image, col["text"], (icon_center[0] - 5, icon_center[1] + 3),
+                (icon_center[0] + 5, icon_center[1] - 4), 2,
+            )
+            wordmark = font.render(self.WORDMARK, True, color)
+            tagline = small.render("POCKET CONSOLE", True, col["dim"])
+            image.blit(wordmark, (56, 7))
+            image.blit(tagline, (57, 8 + wordmark.get_height()))
+            self.imgs.append(image)
         self.idx = 0
-        img = self.imgs[0]
-        self.iw, self.ih = img.get_width(), img.get_height()
         self.x = (w - self.iw) * 0.5
         self.y = (h - self.ih) * 0.5
         self.vx = 108.0 * random.choice((1, -1))
@@ -132,6 +163,14 @@ class Bounce:
         self._small = _font(16)
         self._corner_img = None
         self._corner_shown = -1
+        self.trail = [[self.x, self.y] for _ in range(self.TRAIL)]
+        self.trail_at = 0
+        accent = col["accent"]
+        self.trail_colors = [
+            tuple(int(bg + (fg - bg) * (0.32 * (1.0 - age / self.TRAIL)))
+                  for bg, fg in zip(col["bg"], accent))
+            for age in range(self.TRAIL)
+        ]
 
     def step(self, dt):
         self.x += self.vx * dt
@@ -149,8 +188,15 @@ class Bounce:
             self.idx = (self.idx + 1) % len(self.imgs)
         if hit_x and hit_y:
             self.corners += 1
+        self.trail_at = (self.trail_at + 1) % self.TRAIL
+        self.trail[self.trail_at][0] = self.x
+        self.trail[self.trail_at][1] = self.y
 
     def draw(self, screen):
+        for age in range(self.TRAIL - 1, -1, -1):
+            point = self.trail[(self.trail_at - age) % self.TRAIL]
+            pygame.draw.rect(screen, self.trail_colors[age],
+                             (int(point[0]), int(point[1]), self.iw, self.ih), 1)
         screen.blit(self.imgs[self.idx], (int(self.x), int(self.y)))
         if self.corners:
             if self.corners != self._corner_shown:
@@ -199,6 +245,9 @@ class Starfield:
             if px < 0 or py < 0 or px >= w or py >= h:
                 continue
             if sz < 0.25:
+                tail_x = int(cx + (px - cx) * 0.965)
+                tail_y = int(cy + (py - cy) * 0.965)
+                pygame.draw.line(screen, mid, (tail_x, tail_y), (px, py), 1)
                 screen.fill(near, (px, py, 3, 3))
             elif sz < 0.55:
                 screen.fill(mid, (px, py, 2, 2))
@@ -242,6 +291,12 @@ class ClockSaver:
         tw, thh = self._time_img.get_width(), self._time_img.get_height()
         tx = int((self.w - tw) * 0.5 + drift_x)
         ty = int((self.h - thh) * 0.5 + drift_y)
+        line_color = tuple(int(bg + (fg - bg) * .35)
+                           for bg, fg in zip(self.col["bg"], self.col["accent"]))
+        padding = max(12, int(self.h * .04))
+        pygame.draw.rect(screen, line_color,
+                         (tx - padding, ty - padding, tw + padding * 2,
+                          thh + self._date_img.get_height() + padding * 2 + 8), 1)
         screen.blit(self._time_img, (tx, ty))
         dw = self._date_img.get_width()
         screen.blit(self._date_img, (int(tx + (tw - dw) * 0.5), ty + thh + 8))
@@ -345,7 +400,8 @@ class Beams:
             for k in range(self.TRAIL):
                 f = 1.0 - (k / float(self.TRAIL))
                 f *= f                      # bright head, quick falloff
-                shade.append((int(base[0] * f), int(base[1] * f), int(base[2] * f)))
+                shade.append(tuple(int(bg + (fg - bg) * f)
+                                   for bg, fg in zip(col["bg"], base)))
                 width.append(1 + int(f * 4))
             self.shades.append(shade)
             self.widths.append(width)
@@ -393,6 +449,12 @@ class Bubbles:
 
     def __init__(self, w, h, col):
         self.w, self.h, self.col = w, h, col
+        self.backdrop = pygame.Surface((w, h))
+        for i in range(12):
+            shade = tuple(int(bg + (fg - bg) * (0.02 + i * 0.006))
+                          for bg, fg in zip(col["bg"], col["accent"]))
+            pygame.draw.rect(self.backdrop, shade,
+                             (0, i * h // 12, w, h // 12 + 1))
         tints = (col["accent"], col["text"], col["gold"])
         self.sprites = []
         for r in self.RADII:
@@ -446,6 +508,7 @@ class Bubbles:
                 self._spawn(it)
 
     def draw(self, screen):
+        screen.blit(self.backdrop, (0, 0))
         for base_x, y, _rise, sway, _rate, phase, idx, _size in self.items:
             screen.blit(
                 self.sprites[idx],
@@ -458,15 +521,16 @@ class Kitsune:
 
     The fox is drawn from primitives into four run frames at init, then
     flipped once for the other facing. Butterflies are three wing poses in two
-    colours. Sparkles come from a fixed pool of reused slots. Nothing is
-    allocated once the loop starts.
+    colours. Sparkles and stars come from fixed pools. Nothing is allocated
+    once the loop starts.
     """
 
     NAME = "kitsune"
     BUTTERFLIES = 4
+    STARS = 28
     SPARKS = 28
-    FOX_W = 138
-    FOX_H = 58
+    FOX_W = 207
+    FOX_H = 87
     BODY_X = 60          # left margin reserved for the tails, do not shrink
     TAIL_SEGS = 6
     TAIL_LEN = 9.0
@@ -476,6 +540,7 @@ class Kitsune:
 
     def __init__(self, w, h, col):
         self.w, self.h, self.col = w, h, col
+        self.backdrop = self._backdrop(w, h, col)
         right = [self._fox(col, p) for p in range(4)]
         left = []
         for img in right:
@@ -507,15 +572,63 @@ class Kitsune:
         self.since_target = 0.0
         self.target = 0
         self.catches = 0
+        self.sky_stars = [
+            [
+                random.uniform(12.0, max(13.0, w - 12.0)),
+                random.uniform(12.0, max(13.0, h * 0.62)),
+                random.uniform(0.0, 6.28318),
+            ]
+            for _ in range(self.STARS)
+        ]
         self.sparks = [[0.0, 0.0, 0.0] for _ in range(self.SPARKS)]
         self._spark_at = 0
 
     # ---- sprite baking ---------------------------------------------------
+    @staticmethod
+    def _backdrop(w, h, col):
+        surf = pygame.Surface((w, h))
+        bg, accent = col["bg"], col["accent"]
+        def shade(amount):
+            return tuple(int(a + (b - a) * amount) for a, b in zip(bg, accent))
+
+        for i in range(16):
+            pygame.draw.rect(surf, shade(.015 + i * .003),
+                             (0, i * h // 16, w, h // 16 + 1))
+        pygame.draw.polygon(surf, shade(.08), [
+            (0, h), (0, int(h*.72)), (int(w*.14), int(h*.47)),
+            (int(w*.28), int(h*.72)), (int(w*.49), int(h*.43)),
+            (int(w*.68), int(h*.72)), (int(w*.84), int(h*.51)),
+            (w, int(h*.72)), (w, h),
+        ])
+        pygame.draw.polygon(surf, shade(.14), [
+            (0, h), (0, int(h*.83)), (int(w*.2), int(h*.72)),
+            (int(w*.39), int(h*.86)), (int(w*.62), int(h*.71)),
+            (int(w*.8), int(h*.84)), (w, int(h*.75)), (w, h),
+        ])
+        # A transparent crescent keeps the gradient visible through its cutout.
+        radius = max(12, min(32, int(min(w, h) * .07)))
+        moon = pygame.Surface((radius * 3, radius * 3), pygame.SRCALPHA)
+        mid = (radius + 2, radius + 2)
+        pygame.draw.circle(moon, col["dim"], mid, radius + 3, 1)
+        pygame.draw.circle(moon, col["gold"], mid, radius)
+        pygame.draw.circle(moon, (0, 0, 0, 0),
+                           (mid[0] + radius // 2, mid[1] - radius // 3),
+                           max(1, radius - 3))
+        surf.blit(moon, (int(w*.82) - mid[0], int(h*.2) - mid[1]))
+        for x, height in ((.05, .13), (.1, .09), (.87, .1), (.94, .16), (.99, .1)):
+            px, bottom = int(w*x), int(h*.9)
+            tree_h = int(h*height)
+            pygame.draw.polygon(surf, shade(.23), [
+                (px, bottom - tree_h), (px - tree_h//3, bottom),
+                (px + tree_h//3, bottom),
+            ])
+        return surf
+
     def _fox(self, col, phase):
         try:
-            surf = pygame.Surface((self.FOX_W, self.FOX_H), pygame.SRCALPHA)
+            surf = pygame.Surface((138, 58), pygame.SRCALPHA)
         except Exception:
-            surf = pygame.Surface((self.FOX_W, self.FOX_H))
+            surf = pygame.Surface((138, 58))
         body = col["accent"]
         tip = col["text"]
         flower = col["gold"]
@@ -564,7 +677,7 @@ class Kitsune:
                 (int(ox + 55 + math.cos(fa) * 4.0), int(6 + math.sin(fa) * 4.0)), 3,
             )
         pygame.draw.circle(surf, tip, (ox + 55, 6), 2)
-        return surf
+        return pygame.transform.scale(surf, (self.FOX_W, self.FOX_H))
 
     @staticmethod
     def _butterfly(rgb, phase):
@@ -681,6 +794,13 @@ class Kitsune:
             self._retarget()
 
     def draw(self, screen):
+        screen.blit(self.backdrop, (0, 0))
+        for x, y, phase in self.sky_stars:
+            twinkle = (math.sin(self.t * 1.7 + phase) + 1.0) * 0.5
+            color = self.col["text"] if twinkle > 0.72 else self.col["dim"]
+            pygame.draw.circle(
+                screen, color, (int(x), int(y)), 2 if twinkle > 0.92 else 1
+            )
         gold = self.col["gold"]
         text = self.col["text"]
         for s in self.sparks:
@@ -724,7 +844,8 @@ def _wake_events():
     return tuple(out)
 
 
-def run(screen, clock=None, mode=None, max_secs=None, warn_secs=WARN_SECS):
+def run(screen, clock=None, mode=None, max_secs=None, warn_secs=WARN_SECS,
+        before_start=None):
     """Blocking screen saver.
 
     Returns ``"wake"`` if the user pressed something, ``"timeout"`` if
@@ -732,8 +853,7 @@ def run(screen, clock=None, mode=None, max_secs=None, warn_secs=WARN_SECS):
     The waking event is swallowed on purpose, so waking the device does not
     also activate whatever the cursor was sitting on.
     """
-    name = (mode or DEFAULT_MODE)
-    name = str(name).strip().lower()
+    name = DEFAULT_MODE if mode is None else str(mode).strip().lower()
     if name in OFF_NAMES:
         return "skip"
     factory = MODES.get(name, MODES[DEFAULT_MODE])
@@ -745,10 +865,15 @@ def run(screen, clock=None, mode=None, max_secs=None, warn_secs=WARN_SECS):
     except Exception:
         return "skip"
 
+    if before_start is not None:
+        before_start()
     wake = _wake_events()
     quit_ev = getattr(pygame, "QUIT", None)
     bg = col["bg"]
     small = _font(16)
+    wake_text = "PRESS ANY BUTTON TO WAKE" if width >= 400 else "BUTTON TO WAKE"
+    wake_size = 12 if width >= 400 else 10
+    wake_hint = _font(wake_size).render(wake_text, True, col["dim"])
     warn_cache = {}
 
     started = time.monotonic()
@@ -794,6 +919,7 @@ def run(screen, clock=None, mode=None, max_secs=None, warn_secs=WARN_SECS):
                         img,
                         (saver.w - img.get_width() - 10, saver.h - img.get_height() - 8),
                     )
+            screen.blit(wake_hint, (10, saver.h - wake_hint.get_height() - 8))
             pygame.display.flip()
         except Exception:
             return "skip"
@@ -946,6 +1072,9 @@ def hook(timer, screen, clock=None):
         idle = timer.idle_secs()
         if idle < secs:
             return None
+        mode = saver_mode()
+        if str(mode).strip().lower() in OFF_NAMES:
+            return None
 
         try:
             base = float(timer.timeout())
@@ -957,15 +1086,17 @@ def hook(timer, screen, clock=None):
             remaining = limit - idle
             if remaining <= 0:
                 return True
-            result = run(screen, clock, mode=saver_mode(), max_secs=remaining)
+            result = run(screen, clock, mode=mode, max_secs=remaining,
+                         before_start=getattr(timer, "before_screensaver", None))
             if result == "timeout":
                 return True
         else:
             # Pinned awake by policy. Run in chunks rather than forever, so
             # pulling the charger is noticed within CHARGING_RECHECK instead
             # of never. No countdown overlay, because nothing is counting.
-            result = run(screen, clock, mode=saver_mode(),
-                         max_secs=CHARGING_RECHECK, warn_secs=0)
+            result = run(screen, clock, mode=mode,
+                         max_secs=CHARGING_RECHECK, warn_secs=0,
+                         before_start=getattr(timer, "before_screensaver", None))
             if result != "wake":
                 return False                # stay awake, re-enter next frame
 

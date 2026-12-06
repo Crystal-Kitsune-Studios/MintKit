@@ -13,6 +13,7 @@ import mintfb
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "launcher"))
 import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS    = 30
@@ -76,35 +77,31 @@ def load_local_episodes(feed):
 def draw():
     p = th.get()
     screen.fill(p["bg"])
-    pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-    pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
-    title = font_lg.render("PocketCast", True, p["accent"])
-    screen.blit(title, (PAD, (HEADER - title.get_height()) // 2))
+    status = None
     if playing:
         now = pygame.mixer.music.get_pos() // 1000
         status = font_sm.render(f"{'❚❚' if paused else '▶'} {playing['title'][:28]} {now//60}:{now%60:02d}", True, p["dim"])
-        screen.blit(status, (SCREEN_W - status.get_width() - PAD, (HEADER - status.get_height()) // 2))
+    style.header(screen, "PocketCast", font_lg, p, HEADER, status)
 
     if view == VIEW_FEEDS:
         y = HEADER + PAD
-        for i, feed in enumerate(feeds or [{"name": "No feeds — add via MintShell"}]):
+        feed_rows = feeds or [{"name": "No feeds — add via MintShell"}]
+        capacity = (SCREEN_H - 34 - y) // ROW_H
+        for i in style.visible_range(len(feed_rows), sel_feed, capacity):
+            feed = feed_rows[i]
             sel = (i == sel_feed)
-            bg  = tuple(min(255, c + 10) for c in p["card"]) if sel else p["card"]
-            pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), border_radius=4)
-            if sel:
-                pygame.draw.rect(screen, p["accent"], (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), 1, border_radius=4)
+            style.card(screen, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), p, sel)
             screen.blit(font_lg.render(feed.get("name", "Feed")[:36], True, p["white"]), (PAD + 10, y + 8))
             screen.blit(font_sm.render(feed.get("url", "")[:48], True, p["dim"]), (PAD + 10, y + 28))
             y += ROW_H
     else:
         y = HEADER + PAD
-        for i, ep in enumerate(episodes):
+        capacity = (SCREEN_H - 34 - y) // ROW_H
+        for i in style.visible_range(len(episodes), sel_ep, capacity):
+            ep = episodes[i]
             sel = (i == sel_ep)
             done = ep["progress"].get("done", False)
-            bg   = tuple(min(255, c + 10) for c in p["card"]) if sel else p["card"]
-            pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), border_radius=4)
-            if sel:
-                pygame.draw.rect(screen, p["accent"], (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), 1, border_radius=4)
+            style.card(screen, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), p, sel)
             check = font_sm.render("✓" if done else " ", True, p["accent"])
             screen.blit(check, (PAD + 6, y + 14))
             screen.blit(font_lg.render(ep["title"][:36], True, p["dim"] if done else p["white"]), (PAD + 24, y + 8))

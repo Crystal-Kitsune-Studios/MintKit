@@ -13,6 +13,7 @@ import mintfb
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "launcher"))
 import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS    = 30
@@ -80,8 +81,10 @@ def draw():
             no_cam = font_lg.render("Camera error", True, p["dim"])
             screen.blit(no_cam, (SCREEN_W // 2 - no_cam.get_width() // 2, SCREEN_H // 2))
     else:
-        pygame.draw.rect(screen, (10, 10, 10), vf_rect)
-        msg = font_lg.render("No camera module detected", True, p["dim"])
+        pygame.draw.rect(screen, p["card"], vf_rect)
+        pygame.draw.circle(screen, p["border"], (SCREEN_W // 2, SCREEN_H // 2 - 60), 29, 2)
+        pygame.draw.circle(screen, p["accent"], (SCREEN_W // 2, SCREEN_H // 2 - 60), 14, 2)
+        msg = font_lg.render("No camera module detected", True, p["white"])
         sub = font_sm.render("Install Raspberry Pi Camera Module 3", True, p["dim"])
         screen.blit(msg, (SCREEN_W // 2 - msg.get_width() // 2, SCREEN_H // 2 - 16))
         screen.blit(sub, (SCREEN_W // 2 - sub.get_width() // 2, SCREEN_H // 2 + 8))
@@ -92,10 +95,8 @@ def draw():
         fl.fill((255, 255, 255))
         screen.blit(fl, (0, 0))
     # Header
-    pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-    pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
-    mode_t = font_lg.render(f"{'📷 PHOTO' if mode == MODE_PHOTO else '🔴 VIDEO'}", True, p["accent"])
-    screen.blit(mode_t, (PAD, (HEADER - mode_t.get_height()) // 2))
+    mode_t = font_sm.render("PHOTO" if mode == MODE_PHOTO else "VIDEO", True, p["accent"])
+    style.header(screen, "MintCam", font_lg, p, HEADER, mode_t)
     if recording:
         rec_t = font_sm.render("● REC", True, (220, 60, 60))
         screen.blit(rec_t, (SCREEN_W - rec_t.get_width() - PAD, (HEADER - rec_t.get_height()) // 2))

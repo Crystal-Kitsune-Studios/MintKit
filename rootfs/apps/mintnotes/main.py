@@ -12,17 +12,14 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS = 60
-BG     = (10,  26,  16)
-CARD   = (13,  32,  16)
-CARD_SEL = (18, 45, 22)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, CARD, CARD_SEL = P["bg"], P["card"], style.selected_color(P)
+ACCENT, DIM, WHITE, BORDER, BAR = P["accent"], P["dim"], P["white"], P["border"], P["bar"]
 
 if IS_LINUX:
     NOTES_DIR = Path("/home/mintkit/.mintkit/notes")
@@ -137,20 +134,16 @@ class MintNotes:
 
     def draw(self):
         s = self.screen; s.fill(BG)
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, self.CONTENT_Y - 2))
-        pygame.draw.line(s, BORDER, (0, self.CONTENT_Y - 2), (SCREEN_W, self.CONTENT_Y - 2), 1)
+        style.header(s, "MintNotes", self.fonts["menu"], P, self.CONTENT_Y - 2)
 
         if self.mode == "list":
-            blit_c(s, self.fonts["title"].render("MINTNOTES", True, ACCENT), 14)
             items = [p.stem for p in self.notes] + ["[ + New Note ]"]
-            for i, name in enumerate(items):
-                y = self.CONTENT_Y + i * 28
-                if y > SCREEN_H - 44: break
-                bg = CARD_SEL if i == self.cur else CARD
-                pygame.draw.rect(s, bg, (4, y, SCREEN_W - 8, 26))
-                if i == self.cur: pygame.draw.rect(s, ACCENT, (4, y, SCREEN_W - 8, 26), 1)
+            capacity = (SCREEN_H - self.CONTENT_Y - 44) // 38
+            for row, i in enumerate(style.visible_range(len(items), self.cur, capacity)):
+                name = items[i]; y = self.CONTENT_Y + row * 38
+                style.card(s, (8, y + 2, SCREEN_W - 16, 34), P, i == self.cur)
                 col = DIM if i == len(self.notes) else WHITE
-                s.blit(self.fonts["menu"].render(name, True, col), (16, y + 4))
+                s.blit(self.fonts["menu"].render(name[:48], True, col), (20, y + 8))
             pygame.draw.line(s, BORDER, (0, SCREEN_H-34), (SCREEN_W, SCREEN_H-34), 1)
             x = 6
             for key, act in [("Z", "OPEN"), ("Del", "DELETE"), ("Esc", "EXIT")]:
@@ -159,7 +152,6 @@ class MintNotes:
                 ai = self.fonts["xs"].render(act, True, DIM); s.blit(ai, (x, SCREEN_H-24)); x += ai.get_width()+16
 
         elif self.mode == "new_name":
-            blit_c(s, self.fonts["title"].render("MINTNOTES", True, ACCENT), 14)
             ov = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             ov.fill((0,0,0,160)); s.blit(ov, (0,0))
             pygame.draw.rect(s, CARD, (80, 170, SCREEN_W-160, 100))
@@ -170,7 +162,7 @@ class MintNotes:
 
         elif self.mode == "edit":
             title = self.cur_path.stem[:30] if self.cur_path else "untitled"
-            s.blit(self.fonts["title"].render(title, True, ACCENT), (8, 14))
+            s.blit(self.fonts["sm"].render(title, True, ACCENT), (160, 17))
             hint = self.fonts["xs"].render("F5=Save  Esc=Save&Back", True, DIM)
             s.blit(hint, (SCREEN_W - hint.get_width() - 8, 18))
             for i, line in enumerate(self.lines[self.scroll:self.scroll + self.VIS]):
@@ -191,9 +183,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 13),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     app = MintNotes(screen, fonts)

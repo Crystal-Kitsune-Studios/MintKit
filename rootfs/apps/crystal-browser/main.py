@@ -12,16 +12,14 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS = 60
-BG     = (10,  26,  16)
-CARD   = (13,  32,  16)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, CARD, ACCENT, DIM, WHITE, BORDER, BAR = (P["bg"], P["card"], P["accent"],
+                                               P["dim"], P["white"], P["border"], P["bar"])
 
 BOOKMARKS = [
     ("PocketMint",    "pocketmint.crystal-kitsune-studios.com"),
@@ -137,18 +135,14 @@ class CrystalBrowser:
 
     def draw(self):
         s = self.screen; s.fill(BG)
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 48))
-        pygame.draw.line(s, BORDER, (0, 48), (SCREEN_W, 48), 1)
-        # Logo in top-left (small, 2 lines compressed)
-        s.blit(self.fonts["xs"].render("♦ CRYSTAL", True, ACCENT), (6, 8))
-        s.blit(self.fonts["xs"].render("  BROWSER", True, DIM), (6, 22))
-        ab_x, ab_w = 90, SCREEN_W - 180
+        style.header(s, "Crystal", self.fonts["sm"], P, height=48)
+        ab_x, ab_w = 105, SCREEN_W - 120
         ab_col = ACCENT if self.input_mode else BORDER
-        pygame.draw.rect(s, (5, 13, 8), (ab_x, 10, ab_w, 26))
-        pygame.draw.rect(s, ab_col, (ab_x, 10, ab_w, 26), 1)
+        pygame.draw.rect(s, CARD, (ab_x, 10, ab_w, 26), border_radius=6)
+        pygame.draw.rect(s, ab_col, (ab_x, 10, ab_w, 26), 1, border_radius=6)
         disp = (self.input_text + "_") if self.input_mode else (self.url or "Enter URL or 1-4 for bookmark...")
         s.blit(self.fonts["sm"].render(disp[:60], True, WHITE if self.input_mode else DIM), (ab_x + 6, 16))
-        pygame.draw.rect(s, (8, 20, 12), (0, 48, SCREEN_W, 28))
+        pygame.draw.rect(s, CARD, (0, 48, SCREEN_W, 28))
         pygame.draw.line(s, BORDER, (0, 76), (SCREEN_W, 76), 1)
         s.blit(self.fonts["xs"].render(self.status[:80], True, DIM), (8, 56))
         for i, line in enumerate(self.lines[self.scroll:self.scroll + self.VIS]):
@@ -175,9 +169,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 14),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     app = CrystalBrowser(screen, fonts)

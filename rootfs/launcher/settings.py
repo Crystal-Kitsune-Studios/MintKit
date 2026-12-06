@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # rootfs/launcher/settings.py -- System Settings (OS built-in)
-import os, sys, time, platform, json, subprocess
+import logging, os, re, sys, time, platform, json, subprocess
 from pathlib import Path
 from . import themes as th   # same package
+from . import themes_ui
+from . import app_style as style
 
 IS_LINUX = platform.system() == "Linux"
 
@@ -42,6 +44,32 @@ def set_val(key, val):
 
 # ── Tabs ────────────────────────────────────────────────────────────────
 TABS = ["THEME", "WIFI", "DISPLAY", "SOUND", "SYSTEM"]
+SLEEP_TIMEOUTS = (0, 60, 120, 300, 600, 900, 1800, 3600)
+
+
+def next_sleep_timeout(current):
+    """Cycle through supported timeouts without discarding custom values on load."""
+    for timeout in SLEEP_TIMEOUTS:
+        if timeout > current:
+            return timeout
+    return 0
+
+
+def set_sleep_timeout(seconds):
+    cfg = load_cfg()
+    cfg["sleep_timeout_secs"] = seconds
+    # An explicit choice applies on both battery and external power.
+    cfg["power_aware_sleep"] = False
+    save_cfg(cfg)
+
+
+def sleep_timeout_label(seconds):
+    if seconds <= 0:
+        return "Never"
+    if seconds % 60:
+        return f"{seconds} sec"
+    minutes = seconds // 60
+    return f"{minutes} min"
 
 # ── Wi-Fi helpers ─────────────────────────────────────────────────────────
 WPA_IFACE = "wlan0"
@@ -124,14 +152,37 @@ def get_max_brightness():
 def set_brightness(v):
     try: subprocess.run(["sudo", "tee", str(BRIGHTNESS_PATH)], input=str(v), text=True, capture_output=True)
     except: pass
+_volume_control = None
+
+
 def get_volume():
-    try:
-        out = subprocess.check_output(["amixer", "get", "Master"], text=True)
-        return int(out.split("[")[1].split("%")[0])
-    except: return 80
+    global _volume_control
+    for control in ("Master", "PCM"):
+        try:
+            out = subprocess.check_output(
+                ["amixer", "get", control], text=True, stderr=subprocess.DEVNULL, timeout=3
+            )
+            match = re.search(r"\[(\d+)%\]", out)
+            if match:
+                _volume_control = control
+                return int(match.group(1))
+        except (OSError, subprocess.SubprocessError):
+            continue
+    _volume_control = None
+    logging.getLogger(__name__).warning("No usable ALSA volume control found")
+    return None
+
+
 def set_volume(v):
-    try: subprocess.run(["amixer", "set", "Master", f"{v}%"], capture_output=True)
-    except: pass
+    if _volume_control is None and get_volume() is None:
+        return False
+    try:
+        subprocess.run(["amixer", "set", _volume_control, f"{max(0, min(100, v))}%"],
+                       capture_output=True, check=True, timeout=3)
+        return True
+    except (OSError, subprocess.SubprocessError) as exc:
+        logging.getLogger(__name__).warning("Could not adjust volume: %s", exc)
+        return False
 
 # ── System info ────────────────────────────────────────────────────────────
 def sys_info():
@@ -203,13 +254,13 @@ def toggle_dev_mode(screen, clock, font):
     set_val("dev_mode", not current)
 
 # ── Main entry point ──────────────────────────────────────────────────────
-def run(screen, clock):
+def run(screen, clock, sleep_timer=None):
     """Called by the launcher. Runs settings UI on the shared screen."""
     global SCREEN_W, SCREEN_H
     SCREEN_W, SCREEN_H = screen.get_size()
-    font_lg = pygame.font.SysFont("monospace", 14, bold=True)
-    font_sm = pygame.font.SysFont("monospace", 11)
-    font_xs = pygame.font.SysFont("monospace", 10)
+    font_lg = pygame.font.SysFont("monospace", 20, bold=True)
+    font_sm = pygame.font.SysFont("monospace", 15)
+    font_xs = pygame.font.SysFont("monospace", 13)
     pygame.key.set_repeat(400, 60)
 
     tab        = 0
@@ -228,20 +279,21 @@ def run(screen, clock):
 
     display_brightness = get_brightness()
     display_max        = get_max_brightness()
+    try:
+        sleep_timeout = max(0, int(get("sleep_timeout_secs", 300)))
+    except (TypeError, ValueError):
+        sleep_timeout = 300
+    sleep_policy_manual = not get("power_aware_sleep", True)
     sound_volume       = get_volume()
+    menu_music_enabled = bool(get("menu_music_enabled", True))
     system_rows        = sys_info()
 
     def P(): return preview_pal if tab == 0 else th.get()
 
     def draw_header():
         p = P()
-        pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-        pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
-        screen.blit(font_lg.render("Settings", True, p["accent"]),
-                    (PAD, (HEADER - font_lg.size("Settings")[1]) // 2))
         h = font_sm.render("\u2190\u2192 tabs  Esc back", True, p["dim"])
-        screen.blit(h, (SCREEN_W - h.get_width() - PAD,
-                        (HEADER - h.get_height()) // 2))
+        style.header(screen, "Settings", font_lg, p, HEADER, h)
 
     def draw_tabs():
         p = P(); tw = SCREEN_W // len(TABS)
@@ -250,7 +302,7 @@ def run(screen, clock):
             pygame.draw.rect(screen, p["bar"], (x, HEADER, tw, TAB_H))
             if i == tab:
                 pygame.draw.rect(screen, p["accent"], (x, HEADER + TAB_H - 2, tw, 2))
-            s = font_xs.render(name, True, p["accent"] if i == tab else p["locked"])
+            s = font_xs.render(name, True, p["accent"] if i == tab else p["dim"])
             screen.blit(s, (x + tw//2 - s.get_width()//2,
                             HEADER + (TAB_H - s.get_height())//2))
         pygame.draw.line(screen, p["border"],
@@ -258,10 +310,7 @@ def run(screen, clock):
 
     def draw_row(label, value, y, sel=False):
         p = P()
-        bg = tuple(min(255, c+8) for c in p["card"]) if sel else p["card"]
-        pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W-PAD*2, 36), border_radius=4)
-        if sel: pygame.draw.rect(screen, p["accent"],
-                                  (PAD, y, SCREEN_W-PAD*2, 36), 1, border_radius=4)
+        style.card(screen, (PAD, y, SCREEN_W-PAD*2, 36), p, sel)
         screen.blit(font_sm.render(label, True, p["dim"]), (PAD+8, y+4))
         v = font_lg.render(str(value), True, p["accent"] if sel else p["white"])
         screen.blit(v, (SCREEN_W - v.get_width() - PAD*2, y+4))
@@ -291,13 +340,17 @@ def run(screen, clock):
         clock.tick(FPS)
         p = P()
         for event in pygame.event.get():
+            if sleep_timer is not None and event.type in (
+                pygame.KEYDOWN, pygame.KEYUP, pygame.MOUSEBUTTONDOWN, pygame.JOYBUTTONDOWN
+            ):
+                sleep_timer.poke()
             if event.type == pygame.QUIT:
                 running = False
             elif event.type == pygame.KEYDOWN:
                 if not wifi_input_mode:
                     if event.key == pygame.K_RIGHT:  tab = (tab+1) % len(TABS)
                     elif event.key == pygame.K_LEFT: tab = (tab-1) % len(TABS)
-                    elif event.key in (pygame.K_ESCAPE, pygame.K_b): running = False
+                    elif event.key in (pygame.K_ESCAPE, pygame.K_b, pygame.K_x): running = False
 
                 if tab == 0:   # Theme
                     if event.key in (pygame.K_UP, pygame.K_w):
@@ -345,14 +398,22 @@ def run(screen, clock):
                     elif event.key in (pygame.K_DOWN, pygame.K_s):
                         display_brightness = max(10, display_brightness-step)
                         set_brightness(display_brightness)
+                    elif event.key in (pygame.K_RETURN, pygame.K_z):
+                        sleep_timeout = next_sleep_timeout(sleep_timeout)
+                        set_sleep_timeout(sleep_timeout)
+                        sleep_policy_manual = True
+                        if sleep_timer is not None:
+                            sleep_timer.invalidate_config()
 
                 elif tab == 3:  # Sound
-                    if event.key in (pygame.K_UP, pygame.K_w):
-                        sound_volume = min(100, sound_volume+5)
-                        set_volume(sound_volume)
-                    elif event.key in (pygame.K_DOWN, pygame.K_s):
-                        sound_volume = max(0, sound_volume-5)
-                        set_volume(sound_volume)
+                    if event.key in (pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s):
+                        if sound_volume is not None:
+                            delta = 5 if event.key in (pygame.K_UP, pygame.K_w) else -5
+                            requested = max(0, min(100, sound_volume + delta))
+                            sound_volume = get_volume() if set_volume(requested) else None
+                    elif event.key in (pygame.K_RETURN, pygame.K_z):
+                        menu_music_enabled = not menu_music_enabled
+                        set_val("menu_music_enabled", menu_music_enabled)
 
                 elif tab == 4:  # System
                     if event.key == pygame.K_r:
@@ -367,23 +428,58 @@ def run(screen, clock):
         draw_tabs()
 
         if tab == 0:  # Theme
+            list_w = (SCREEN_W - PAD * 3) // 2
+            panel_x = PAD * 2 + list_w
+            panel_w = SCREEN_W - panel_x - PAD
+            active_id = th.get_active_id()
             for i, (tid, td) in enumerate(all_themes):
                 y = CONTENT_Y + i * 52; sel = (i == theme_cur)
-                bg = tuple(min(255,c+8) for c in preview_pal["card"]) if sel else preview_pal["card"]
-                pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W-PAD*2, 48), border_radius=4)
-                if sel: pygame.draw.rect(screen, preview_pal["accent"],
-                                          (PAD, y, SCREEN_W-PAD*2, 48), 1, border_radius=4)
-                for si, col in enumerate([td["accent"],td["dim"],td["bar"]]):
-                    pygame.draw.rect(screen, col, (PAD+10+si*20, y+8, 16, 16), border_radius=3)
-                ns = font_lg.render(td["name"], True,
-                                     preview_pal["accent"] if sel else preview_pal["white"])
-                screen.blit(ns, (PAD+76, y+8))
-                if tid == th.get_active_id():
-                    b = font_xs.render("ACTIVE", True, preview_pal["black"])
+                row = (PAD, y, list_w, 48)
+                pygame.draw.rect(screen, td["card"], row, border_radius=6)
+                pygame.draw.rect(screen, td["accent"] if sel else td["border"],
+                                 row, 2 if sel else 1, border_radius=6)
+                for si, col in enumerate((td["accent"], td["dim"], td["border"])):
+                    pygame.draw.rect(screen, col, (PAD+10+si*17, y+9, 13, 13), border_radius=3)
+                ns = font_lg.render(td["name"], True, td["accent"] if sel else td["white"])
+                screen.blit(ns, (PAD+68, y+5))
+                screen.blit(font_xs.render(themes_ui.THEME_DESCRIPTIONS[tid], True, td["dim"]),
+                            (PAD+68, y+26))
+                if tid == active_id:
+                    b = font_xs.render("ACTIVE", True, td["black"])
                     bw = b.get_width()+8
-                    pygame.draw.rect(screen, preview_pal["accent"],
-                                     (SCREEN_W-PAD*2-bw, y+10, bw, 14), border_radius=3)
-                    screen.blit(b, (SCREEN_W-PAD*2-bw+4, y+11))
+                    pygame.draw.rect(screen, td["accent"],
+                                     (PAD+list_w-bw-8, y+6, bw, 15), border_radius=3)
+                    screen.blit(b, (PAD+list_w-bw-4, y+8))
+            panel = pygame.Rect(panel_x, CONTENT_Y, panel_w, 308)
+            pygame.draw.rect(screen, preview_pal["card"], panel, border_radius=8)
+            pygame.draw.rect(screen, preview_pal["border"], panel, 1, border_radius=8)
+            screen.blit(font_xs.render("LIVE PREVIEW", True, preview_pal["dim"]),
+                        (panel.x+16, panel.y+14))
+            screen.blit(font_lg.render(preview_pal["name"], True, preview_pal["white"]),
+                        (panel.x+16, panel.y+32))
+            mock = pygame.Rect(panel.x+16, panel.y+63, panel.width-32, 132)
+            pygame.draw.rect(screen, preview_pal["bg"], mock, border_radius=6)
+            pygame.draw.rect(screen, preview_pal["border"], mock, 1, border_radius=6)
+            screen.blit(font_sm.render("POCKETMINT", True, preview_pal["accent"]),
+                        (mock.x+10, mock.y+10))
+            pygame.draw.line(screen, preview_pal["border"],
+                             (mock.x+10, mock.y+31), (mock.right-10, mock.y+31))
+            row = pygame.Rect(mock.x+10, mock.y+42, mock.width-20, 40)
+            pygame.draw.rect(screen, preview_pal["card"], row, border_radius=4)
+            pygame.draw.rect(screen, preview_pal["accent"], row, 1, border_radius=4)
+            screen.blit(font_sm.render("LIBRARY", True, preview_pal["accent"]),
+                        (row.x+10, row.y+5))
+            screen.blit(font_xs.render("Your games, one place.", True, preview_pal["dim"]),
+                        (row.x+10, row.y+22))
+            pygame.draw.rect(screen, preview_pal["accent"], (mock.x+10, mock.y+94, 88, 23),
+                             border_radius=4)
+            screen.blit(font_xs.render("Z  OPEN", True, preview_pal["black"]),
+                        (mock.x+20, mock.y+100))
+            screen.blit(font_sm.render(themes_ui.THEME_DESCRIPTIONS[all_themes[theme_cur][0]],
+                                       True, preview_pal["white"]), (panel.x+16, panel.y+212))
+            caption = "CURRENT THEME" if all_themes[theme_cur][0] == active_id else "PRESS Z TO APPLY"
+            screen.blit(font_sm.render(caption, True, preview_pal["accent"]),
+                        (panel.x+16, panel.bottom-27))
             draw_hint(("\u2191\u2193","SELECT"),("Z","APPLY"),("Esc","BACK"))
 
         elif tab == 1:  # Wi-Fi
@@ -427,18 +523,35 @@ def run(screen, clock):
 
         elif tab == 2:  # Display
             draw_slider("Brightness", display_brightness, display_max, CONTENT_Y)
+            timeout_label = sleep_timeout_label(sleep_timeout)
+            if not sleep_policy_manual:
+                timeout_label += " (power policy)"
+            draw_row("Idle screen sleep (Z to change)", timeout_label,
+                     CONTENT_Y+46, True)
+            screen.blit(font_sm.render("Screen off after inactivity. Press a button to wake.",
+                                       True, p["dim"]), (PAD+8, CONTENT_Y+92))
+            sleep_detail = ("Applies on battery and charging; the Pi stays on."
+                            if sleep_policy_manual else
+                            "Choose a time to override the battery and charging policy.")
+            screen.blit(font_sm.render(sleep_detail,
+                                       True, p["dim"]), (PAD+8, CONTENT_Y+112))
             try:
                 info = "mode " + chr(34) + open("/sys/class/graphics/fb0/virtual_size").read().strip().replace(",", "x") + chr(34)
                 for line in info.splitlines():
                     if "mode" in line.lower() and '"' in line:
                         draw_row("Resolution", line.strip().strip('mode').strip().strip('"'),
-                                 CONTENT_Y+46); break
-            except: draw_row("Resolution", "unknown", CONTENT_Y+46)
-            draw_hint(("\u2191\u2193","BRIGHTNESS"),("Esc","BACK"))
+                                 CONTENT_Y+145); break
+            except: draw_row("Resolution", "unknown", CONTENT_Y+145)
+            draw_hint(("\u2191\u2193","BRIGHTNESS"),("Z","SLEEP TIME"),("Esc","BACK"))
 
         elif tab == 3:  # Sound
-            draw_slider("Volume", sound_volume, 100, CONTENT_Y)
-            draw_hint(("\u2191\u2193","VOLUME"),("Esc","BACK"))
+            if sound_volume is None:
+                draw_row("Volume", "Unavailable", CONTENT_Y)
+            else:
+                draw_slider("Volume", sound_volume, 100, CONTENT_Y)
+            draw_row("Menu music (Z to toggle)", "ON" if menu_music_enabled else "OFF",
+                     CONTENT_Y+46, True)
+            draw_hint(("\u2191\u2193","VOLUME"),("Z","MUSIC"),("Esc","BACK"))
 
         elif tab == 4:  # System
             y = CONTENT_Y
@@ -457,6 +570,9 @@ def run(screen, clock):
             draw_hint(("R","REBOOT"),("S","SHUTDOWN"),("D","DEV MODE"),("Esc","BACK"))
 
         pygame.display.flip()
+
+        if running and sleep_timer is not None and sleep_timer.tick(screen, clock):
+            sleep_timer.sleep_and_wake(screen, clock)
 
         if wifi_status == "Scanning...":
             wifi_networks[:], wifi_status = scan_wifi()

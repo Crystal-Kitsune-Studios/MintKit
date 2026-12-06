@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from . import scores as sc
 from . import themes as th
+from . import app_style as style
 import pygame
 
 # ── Theme ──────────────────────────────────────────────────────────────
@@ -66,9 +67,13 @@ def rank_color(i): return [GOLD, SILVER, BRONZE][i] if i < 3 else None
 
 def run(screen, clock):
     """Called by the launcher. Shows friends & leaderboard on the shared SDL screen."""
-    font_lg = pygame.font.SysFont("monospace", 15, bold=True)
-    font_sm = pygame.font.SysFont("monospace", 11)
-    font_ic = pygame.font.SysFont("monospace", 18)
+    global SCREEN_W, SCREEN_H, CONTENT_H, VIS
+    SCREEN_W, SCREEN_H = screen.get_size()
+    CONTENT_H = SCREEN_H - CONTENT_Y - 36
+    VIS = max(1, CONTENT_H // ROW_H)
+    font_lg = pygame.font.SysFont("monospace", 18, bold=True)
+    font_sm = pygame.font.SysFont("monospace", 14)
+    font_ic = pygame.font.SysFont("monospace", 20)
     pygame.key.set_repeat(400, 60)
 
     tab      = 0
@@ -135,12 +140,8 @@ def run(screen, clock):
         screen.fill(p["bg"])
 
         # Header
-        pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-        pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
-        title = font_lg.render("Friends & Leaderboard", True, p["accent"])
-        screen.blit(title, (PAD, (HEADER - title.get_height()) // 2))
         hint = font_sm.render("←→ tabs  Esc back", True, p["dim"])
-        screen.blit(hint, (SCREEN_W - hint.get_width() - PAD, (HEADER - hint.get_height()) // 2))
+        style.header(screen, "Friends & Leaderboard", font_lg, p, HEADER, hint)
 
         # Tabs
         tw = SCREEN_W // len(TABS)
@@ -158,13 +159,10 @@ def run(screen, clock):
             # Friends list
             y = CONTENT_Y
             all_items = friends + [None]
-            for i, name in enumerate(all_items):
-                if y + ROW_H > SCREEN_H - 36: break
+            for i in style.visible_range(len(all_items), fr_cur, VIS):
+                name = all_items[i]
                 sel = (i == fr_cur)
-                bg  = tuple(min(255, c + 12) for c in p["card"]) if sel else p["card"]
-                pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), border_radius=4)
-                if sel:
-                    pygame.draw.rect(screen, p["accent"], (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), 1, border_radius=4)
+                style.card(screen, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), p, sel)
                 if name is None:
                     t = font_lg.render("[+ Add Friend]", True, p["dim"])
                     screen.blit(t, (PAD + 12, y + (ROW_H - 4 - t.get_height()) // 2))
@@ -194,17 +192,13 @@ def run(screen, clock):
                 rank = lb_scroll + i
                 y = CONTENT_Y + i * ROW_H
                 sel = (rank == lb_cur)
-                bg  = tuple(min(255, c + 12) for c in p["card"]) if sel else p["card"]
-                pygame.draw.rect(screen, bg, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), border_radius=4)
-                if sel:
-                    pygame.draw.rect(screen, p["accent"], (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), 1, border_radius=4)
+                style.card(screen, (PAD, y, SCREEN_W - PAD * 2, ROW_H - 4), p, sel)
                 rc = rank_color(rank) or p["dim"]
-                medal = ["🥇", "🥈", "🥉"][rank] if rank < 3 else f"#{rank + 1}"
+                medal = f"#{rank + 1}"
                 screen.blit(font_ic.render(medal, True, rc), (PAD + 6, y + (ROW_H - 4 - font_ic.get_linesize()) // 2))
-                screen.blit(font_ic.render(entry["icon"], True, p["accent"]), (PAD + 34, y + (ROW_H - 4 - font_ic.get_linesize()) // 2))
                 screen.blit(font_lg.render(entry["name"], True, p["white"]), (PAD + 60, y + 6))
                 score_str = f"{entry['best']:,} {entry['unit']}" if entry["best"] > 0 else "no score yet"
-                score_col = rc if rank < 3 and entry["best"] > 0 else (p["accent"] if entry["best"] > 0 else p["locked"])
+                score_col = rc if rank < 3 and entry["best"] > 0 else (p["accent"] if entry["best"] > 0 else p["dim"])
                 sc_surf = font_lg.render(score_str, True, score_col)
                 screen.blit(sc_surf, (SCREEN_W - sc_surf.get_width() - PAD * 2, y + 6))
                 if entry["best_at"]:

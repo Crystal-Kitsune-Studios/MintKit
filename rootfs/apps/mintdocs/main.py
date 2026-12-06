@@ -13,6 +13,7 @@ import mintfb
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "launcher"))
 import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS     = 30
@@ -95,11 +96,8 @@ def open_doc(path):
 def draw():
     p = th.get()
     screen.fill(p["bg"])
-    pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-    pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
     heading = doc_name if view == "doc" else "MintDocs"
-    ht = font_lg.render(heading[:40], True, p["accent"])
-    screen.blit(ht, (PAD, (HEADER - ht.get_height()) // 2))
+    style.header(screen, heading[:40], font_lg, p, HEADER)
     if view == "doc":
         pct = font_sm.render(f"{min(100, scroll * 100 // max(1, len(doc_lines) - VIS))}%", True, p["dim"])
         screen.blit(pct, (SCREEN_W - pct.get_width() - PAD, (HEADER - pct.get_height()) // 2))
@@ -110,15 +108,20 @@ def draw():
             screen.blit(f.render(line[:COLS], True, col), (PAD, y))
     else:
         y = HEADER + PAD
-        for i, fpath in enumerate(files):
+        capacity = (SCREEN_H - FOOTER - y) // 40
+        for i in style.visible_range(len(files), sel, capacity):
+            fpath = files[i]
             sel_row = (i == sel)
             col = p["accent"] if sel_row else p["white"]
-            marker = "> " if sel_row else "  "
-            screen.blit(font_nm.render(marker + fpath.name[:50], True, col), (PAD, y))
-            y += LINE_H + 4
+            style.card(screen, (PAD, y, SCREEN_W - PAD * 2, 36), p, sel_row)
+            screen.blit(font_nm.render(fpath.name[:50], True, col), (PAD + 14, y + 10))
+            y += 40
         if not files:
-            msg = font_nm.render("No docs — copy .md/.txt to ~/.mintkit/docs/", True, p["dim"])
-            screen.blit(msg, (PAD, SCREEN_H // 2))
+            style.card(screen, (PAD, 155, SCREEN_W - PAD * 2, 115), p)
+            msg = font_lg.render("Your reading shelf is empty", True, p["white"])
+            sub = font_nm.render("Copy .md or .txt files to ~/.mintkit/docs/", True, p["dim"])
+            screen.blit(msg, (PAD + 16, 185))
+            screen.blit(sub, (PAD + 16, 215))
     pygame.draw.line(screen, p["border"], (0, SCREEN_H - FOOTER), (SCREEN_W, SCREEN_H - FOOTER))
     hints = [("↑↓", "SCROLL"), ("Esc", "BACK")] if view == "doc" else [("Z", "OPEN"), ("Esc", "QUIT")]
     hx = 6

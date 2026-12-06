@@ -1,5 +1,11 @@
 # MintKit launcher assets
 
+## menu.mp3
+
+The supplied menu track plays on the home screen and loops. It stops while
+games, media, other full-screen tools, the screensaver, or screen sleep are
+active. Use Settings > Sound > Menu music to turn it on or off.
+
 ## setup.ogg
 
 First-boot installer music, played by `mintsetup.py` behind the

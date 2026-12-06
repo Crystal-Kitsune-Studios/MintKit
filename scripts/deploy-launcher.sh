@@ -21,7 +21,7 @@ SRC="${LAUNCHER_SRC:-$ROOT/rootfs/launcher}"
 WWW="${LAUNCHER_WWW:-/var/www/pocketmint/launcher}"
 
 # Keep this list in sync with LAUNCHER_FILES in updater.py.
-FILES=(mintos.py updater.py screenshot.py parental.py settings.py themes.py inputbridge.py battery.py splash.py sleep_timer.py screensaver.py mintcalc.py pisugar.py achievements.py desktop.py friends_ui.py mintshell.py overlay.py savestates.py scores.py sideload.py themes_ui.py mintfb.py sitecustomize.py mintsetup.py)
+FILES=(mintos.py updater.py screenshot.py parental.py settings.py themes.py inputbridge.py battery.py splash.py sleep_timer.py screensaver.py mintcalc.py pisugar.py achievements.py desktop.py friends_ui.py mintshell.py overlay.py savestates.py scores.py sideload.py themes_ui.py mintfb.py sitecustomize.py mintsetup.py menu_music.py app_style.py)
 echo "==> Publishing launcher v$VERSION from $SRC"
 
 # 1. Every file must exist and compile. Serving a launcher with a SyntaxError
@@ -36,6 +36,10 @@ for f in "${FILES[@]}"; do
     exit 1
   fi
 done
+if ! command -v zip >/dev/null 2>&1; then
+  echo "ERROR: zip is required to publish PocketMall packages" >&2
+  exit 1
+fi
 rm -rf "$SRC/__pycache__"
 
 # 2. The version string in the code must match the version being published, or
@@ -67,8 +71,6 @@ if [ -d "$ASSETS_SRC" ]; then
   done
 fi
 
-echo "$VERSION" > "$WWW/version.txt"
-
 # 4. Publish the app files. Nothing in this repo ever wrote to /apps before,
 #    which is why a stale app on a device could never heal itself.
 APPWWW="${APPS_WWW:-/var/www/pocketmint/apps}"
@@ -83,6 +85,8 @@ for d in "$ROOT"/rootfs/apps/*/; do
   mkdir -p "$APPWWW/$name"
   cp "$d/main.py" "$APPWWW/$name/main.py.incoming"
   mv "$APPWWW/$name/main.py.incoming" "$APPWWW/$name/main.py"
+  (cd "$d" && zip -qr - . -x '*/__pycache__/*' '*.pyc') > "$APPWWW/$name.zip.incoming"
+  mv "$APPWWW/$name.zip.incoming" "$APPWWW/$name.zip"
   APP_NAMES+=("$name")
   echo "    published apps/$name/main.py"
 done
@@ -105,6 +109,8 @@ done
 } > "$WWW/manifest.json.incoming"
 mv "$WWW/manifest.json.incoming" "$WWW/manifest.json"
 echo "    published manifest.json"
+printf '%s\n' "$VERSION" > "$WWW/version.txt.incoming"
+mv "$WWW/version.txt.incoming" "$WWW/version.txt"
 sync
 
 echo "✅  Launcher v$VERSION published to $WWW"

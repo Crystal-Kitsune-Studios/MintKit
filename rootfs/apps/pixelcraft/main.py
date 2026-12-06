@@ -12,19 +12,17 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS    = 60
 TILE   = 16
 COLS   = SCREEN_W  // TILE
 ROWS   = (SCREEN_H - 80) // TILE
-BG     = (10,  26,  16)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BLACK  = (5,   10,   8)
-BAR    = (6,   13,   8)
+P = th.get()
+BG, ACCENT, DIM, WHITE, BORDER, BLACK, BAR = (P["bg"], P["accent"], P["dim"],
+                                               P["white"], P["border"], P["black"], P["bar"])
 
 BLOCKS = [
     ("Air",      None,              False),
@@ -134,9 +132,7 @@ class PixelCraft:
         cx = (self.cursor_x - self.cam_x) * TILE
         cy = 40 + (self.cursor_y - self.cam_y) * TILE
         pygame.draw.rect(s, ACCENT, (cx, cy, TILE, TILE), 2)
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 40))
-        pygame.draw.line(s, BORDER, (0, 40), (SCREEN_W, 40), 1)
-        s.blit(self.fonts["title"].render("PIXELCRAFT", True, ACCENT), (8, 8))
+        style.header(s, "PixelCraft", self.fonts["menu"], P, height=40)
         pygame.draw.rect(s, BAR, (0, SCREEN_H-40, SCREEN_W, 40))
         pygame.draw.line(s, BORDER, (0, SCREEN_H-40), (SCREEN_W, SCREEN_H-40), 1)
         for i, (name, col, _) in enumerate(BLOCKS[1:], 1):
@@ -161,9 +157,9 @@ def main():
     pygame.init(); screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
     pygame.display.set_caption("PixelCraft"); clock = pygame.time.Clock()
     fonts = {"big": pygame.font.SysFont("Courier New",36,bold=True),
-             "title": pygame.font.SysFont("Courier New",20,bold=True),
-             "menu": pygame.font.SysFont("Courier New",19,bold=True),
-             "sm": pygame.font.SysFont("Courier New",13),
+             "title": pygame.font.SysFont("Courier New",24,bold=True),
+             "menu": pygame.font.SysFont("Courier New",23,bold=True),
+             "sm": pygame.font.SysFont("Courier New",16),
              "xs": pygame.font.SysFont("Courier New",11)}
     game = PixelCraft(screen, fonts)
     while True:

@@ -11,6 +11,8 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS   = 60
@@ -18,12 +20,9 @@ TILE  = 20
 COLS  = SCREEN_W // TILE
 ROWS  = (SCREEN_H - 80) // TILE
 
-BG     = (5,   10,   8)
-ACCENT = (61, 204, 112)
-DIM    = (60, 100,  70)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, ACCENT, DIM, WHITE, BORDER, BAR = (P["bg"], P["accent"], P["dim"],
+                                        P["white"], P["border"], P["bar"])
 RED    = (200,  50,  50)
 GOLD   = (220, 180,  40)
 
@@ -151,14 +150,16 @@ class CryptRaid:
                 wx, wy = cx + x, cy + y
                 if wx >= COLS or wy >= ROWS: continue
                 t = self.grid[wx][wy]; px = x * TILE; py = 40 + y * TILE
-                if t == WALL:  pygame.draw.rect(s, (20, 40, 25), (px, py, TILE, TILE))
-                elif t == FLOOR: pygame.draw.rect(s, (8, 18, 10), (px, py, TILE, TILE))
+                if t == WALL:
+                    pygame.draw.rect(s, P["card"], (px, py, TILE, TILE))
+                    pygame.draw.line(s, BORDER, (px, py), (px + TILE - 1, py), 1)
+                elif t == FLOOR: pygame.draw.rect(s, BG, (px, py, TILE, TILE))
                 elif t == STAIR:
-                    pygame.draw.rect(s, (8, 18, 10), (px, py, TILE, TILE))
+                    pygame.draw.rect(s, BG, (px, py, TILE, TILE))
                     sc = self.fonts["xs"].render(">", True, ACCENT)
                     s.blit(sc, (px + 5, py + 3))
                 elif t == CHEST:
-                    pygame.draw.rect(s, (8, 18, 10), (px, py, TILE, TILE))
+                    pygame.draw.rect(s, BG, (px, py, TILE, TILE))
                     cc = self.fonts["xs"].render("$", True, GOLD)
                     s.blit(cc, (px + 5, py + 3))
         for e in self.enemies:
@@ -169,12 +170,11 @@ class CryptRaid:
         ppx = (self.px - cx) * TILE; ppy = 40 + (self.py - cy) * TILE
         pc = self.fonts["sm"].render("@", True, ACCENT)
         s.blit(pc, (ppx + 4, ppy + 2))
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 38))
-        pygame.draw.line(s, BORDER, (0, 38), (SCREEN_W, 38), 1)
-        s.blit(self.fonts["sm"].render(f"Floor {self.floor}  HP:{self.hp}/{self.max_hp}  Gold:{self.gold}", True, ACCENT), (8, 10))
+        stats = self.fonts["sm"].render(f"Floor {self.floor}   HP {self.hp}/{self.max_hp}   Gold {self.gold}", True, ACCENT)
+        style.header(s, "Crypt Raid", self.fonts["sm"], P, right=stats)
         if self.msg_t > 0:
             mi = self.fonts["sm"].render(self.msg, True, GOLD)
-            s.blit(mi, (SCREEN_W - mi.get_width() - 8, 10))
+            s.blit(mi, (SCREEN_W // 2 - mi.get_width() // 2, SCREEN_H - 52))
         if self.hp <= 0:
             ov = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
             ov.fill((0, 0, 0, 180)); s.blit(ov, (0, 0))
@@ -197,9 +197,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 13),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     game = CryptRaid(screen, fonts)

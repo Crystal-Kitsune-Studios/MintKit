@@ -12,17 +12,14 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS = 60
-BG     = (10,  26,  16)
-CARD   = (13,  32,  16)
-CARD_SEL = (18, 45, 22)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, CARD, CARD_SEL = P["bg"], P["card"], style.selected_color(P)
+ACCENT, DIM, WHITE, BORDER, BAR = P["accent"], P["dim"], P["white"], P["border"], P["bar"]
 
 if IS_LINUX:
     ROMS_DIR = Path("/home/mintkit/roms")
@@ -69,22 +66,19 @@ class RetroCore:
 
     def draw(self):
         s = self.screen; s.fill(BG)
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 38))
-        pygame.draw.line(s, BORDER, (0, 38), (SCREEN_W, 38), 1)
-        blit_c(s, self.fonts["title"].render("RETROCORE", True, ACCENT), 10)
+        style.header(s, "RetroCore", self.fonts["menu"], P)
 
         if not self.roms:
-            blit_c(s, self.fonts["menu"].render("No ROMs found", True, DIM), SCREEN_H // 2 - 30)
+            style.card(s, (55, 150, SCREEN_W - 110, 145), P)
+            blit_c(s, self.fonts["menu"].render("Your retro library", True, WHITE), SCREEN_H // 2 - 30)
             blit_c(s, self.fonts["sm"].render(f"Add .nes .gb .gbc .gba to: {ROMS_DIR.name}/", True, DIM), SCREEN_H // 2)
             blit_c(s, self.fonts["sm"].render("or load from cartridge slot", True, DIM), SCREEN_H // 2 + 20)
         else:
-            item_h = min(48, (SCREEN_H - 80) // max(len(self.roms), 1))
-            for i, rom in enumerate(self.roms):
-                y = 42 + i * item_h
-                if y + item_h > SCREEN_H - 40: break
-                bg = CARD_SEL if i == self.cur else CARD
-                pygame.draw.rect(s, bg, (4, y, SCREEN_W - 8, item_h - 2))
-                if i == self.cur: pygame.draw.rect(s, ACCENT, (4, y, SCREEN_W - 8, item_h - 2), 1)
+            item_h = 52
+            capacity = (SCREEN_H - 82) // item_h
+            for row, i in enumerate(style.visible_range(len(self.roms), self.cur, capacity)):
+                rom = self.roms[i]; y = 42 + row * item_h
+                style.card(s, (8, y, SCREEN_W - 16, item_h - 4), P, i == self.cur)
                 s.blit(self.fonts["menu"].render(rom.stem[:40], True, ACCENT if i == self.cur else WHITE), (16, y + 6))
                 system = EXT_MAP.get(rom.suffix.lower(), "?")
                 si = self.fonts["xs"].render(system, True, DIM)
@@ -108,9 +102,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 13),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     app = RetroCore(screen, fonts)

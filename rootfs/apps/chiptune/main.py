@@ -12,17 +12,14 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS = 60
-BG     = (10,  26,  16)
-CARD   = (13,  32,  16)
-CARD_SEL = (18, 45, 22)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, CARD, CARD_SEL = P["bg"], P["card"], style.selected_color(P)
+ACCENT, DIM, WHITE, BORDER, BAR = P["accent"], P["dim"], P["white"], P["border"], P["bar"]
 
 if IS_LINUX:
     MUSIC_DIR = Path("/home/mintkit/Music")
@@ -102,12 +99,11 @@ class ChipTune:
 
     def draw(self):
         s = self.screen; s.fill(BG)
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 30))
-        blit_c(s, self.fonts["title"].render("CHIPTUNE PLAYER", True, ACCENT), 6)
-        pygame.draw.line(s, BORDER, (0, 30), (SCREEN_W, 30), 1)
+        style.header(s, "ChipTune", self.fonts["menu"], P, height=30)
 
         if not self.tracks:
-            blit_c(s, self.fonts["menu"].render("No music files found", True, DIM), SCREEN_H // 2 - 20)
+            style.card(s, (55, 160, SCREEN_W - 110, 125), P)
+            blit_c(s, self.fonts["menu"].render("Your music lives here", True, WHITE), SCREEN_H // 2 - 20)
             blit_c(s, self.fonts["sm"].render(f"Add .mp3/.ogg/.xm/.mod to: {MUSIC_DIR.name}/", True, DIM), SCREEN_H // 2 + 14)
             draw_hints(s, self.fonts, [("Esc", "EXIT")]); return
 
@@ -126,13 +122,11 @@ class ChipTune:
         else:
             y_start = 34
 
-        item_h = min(44, (SCREEN_H - y_start - 40) // max(len(self.tracks), 1))
-        for i, t in enumerate(self.tracks):
-            y = y_start + i * item_h
-            if y + item_h > SCREEN_H - 40: break
-            bg = CARD_SEL if i == self.cur else CARD
-            pygame.draw.rect(s, bg, (4, y, SCREEN_W - 8, item_h - 2))
-            if i == self.cur: pygame.draw.rect(s, ACCENT, (4, y, SCREEN_W - 8, item_h - 2), 1)
+        item_h = 48
+        capacity = max(1, (SCREEN_H - y_start - 40) // item_h)
+        for row, i in enumerate(style.visible_range(len(self.tracks), self.cur, capacity)):
+            t = self.tracks[i]; y = y_start + row * item_h
+            style.card(s, (8, y, SCREEN_W - 16, item_h - 4), P, i == self.cur)
             icon = "\u25b6" if (i == self.cur and self.playing) else "\u266a"
             ic = self.fonts["sm"].render(icon, True, ACCENT if i == self.cur else DIM)
             s.blit(ic, (12, y + (item_h - ic.get_height()) // 2))
@@ -150,9 +144,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 13),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     app = ChipTune(screen, fonts)

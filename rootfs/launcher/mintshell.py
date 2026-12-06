@@ -254,6 +254,7 @@ def run(screen, clock):
     global SCREEN_W, SCREEN_H
     SCREEN_W, SCREEN_H = screen.get_size()
     font    = _mono(FONT_SIZE)
+    title_font = _mono(FONT_SIZE, bold=True)
     # advance width, not ink width. font.size() includes side bearing, which
     # put the cursor grid one pixel per column ahead of the rendered text.
     _adv = font.metrics("M")
@@ -308,12 +309,9 @@ def run(screen, clock):
         # ── Header bar ──────────────────────────────────────────────────
         pygame.draw.rect(screen, p['bar'], (0, 0, SCREEN_W, HEADER))
         pygame.draw.line(screen, p['border'], (0, HEADER), (SCREEN_W, HEADER))
-        icon = font.render('\U0001f5a5', True, p['accent'])   # 🖥
-        title = _mono(FONT_SIZE, bold=True).render(
-            'MintShell', True, p['accent'])
-        screen.blit(icon,  (PAD, (HEADER - icon.get_height())  // 2))
-        screen.blit(title, (PAD + icon.get_width() + 4,
-                             (HEADER - title.get_height()) // 2))
+        pygame.draw.rect(screen, p['accent'], (PAD, 8, 4, HEADER - 16), border_radius=2)
+        title = title_font.render('MintShell', True, p['white'])
+        screen.blit(title, (PAD + 12, (HEADER - title.get_height()) // 2))
         hint = font.render('Ctrl+Q → back', True, p['dim'])
         screen.blit(hint, (SCREEN_W - hint.get_width() - PAD,
                             (HEADER - hint.get_height()) // 2))

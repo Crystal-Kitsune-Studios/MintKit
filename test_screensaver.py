@@ -388,6 +388,8 @@ def main():
     check("bubble count is fixed", len(bub.items) == ss.Bubbles.COUNT)
 
     fox = ss.Kitsune(800, 480, col)
+    check("kitsune night sky uses a fixed star pool",
+          len(fox.sky_stars) == fox.STARS)
     check("fox has four run frames in both facings",
           len(fox.frames) == 2 and len(fox.frames[0]) == 4 and len(fox.frames[1]) == 4)
     check("fox was flipped, not redrawn", STATS["transforms"] >= 4)
@@ -465,6 +467,17 @@ def main():
         ok = False
         col = exc
     check("exploding theme falls back", ok, str(col))
+    themed_accent = (20, 80, 140)
+    themed_white = (245, 248, 255)
+    themes.get = lambda: {
+        "bg": (8, 12, 20), "accent": themed_accent, "white": themed_white,
+    }
+    col = ss._palette()
+    check("saver text follows themes without a text key",
+          col["text"] == themed_white, str(col["text"]))
+    expected_gold = tuple(int(c * 0.65 + 255 * 0.35) for c in themed_accent)
+    check("saver highlight follows the active accent",
+          col["gold"] == expected_gold, str(col["gold"]))
     themes.get = lambda: dict(PALETTE)
 
     # 9. dead battery module must not crash the clock saver

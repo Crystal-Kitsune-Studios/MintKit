@@ -6,7 +6,7 @@ SCRIPT_DIR="${SCRIPT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BUILD_DIR="$SCRIPT_DIR/.build"
 ROOTFS="$BUILD_DIR/rootfs"
 LAUNCHER_SRC="$SCRIPT_DIR/rootfs/launcher/mintos.py"
-GAME_SRC="$SCRIPT_DIR/rootfs/games"
+GAME_SRC="$SCRIPT_DIR/rootfs/apps"
 
 mkdir -p "$ROOTFS"
 
@@ -89,7 +89,9 @@ ln -sf sleep_timer.py "$ROOTFS/home/mintkit/launcher/sleep.py"
 chown -R 1000:1000 "$ROOTFS/home/mintkit/"
 
 echo "==> Copying games"
-cp -r "$GAME_SRC"/* "$ROOTFS/home/mintkit/" 2>/dev/null || true
+mkdir -p "$ROOTFS/home/mintkit/games"
+cp -r "$GAME_SRC/." "$ROOTFS/home/mintkit/games/"
+chown -R 1000:1000 "$ROOTFS/home/mintkit/games"
 
 echo "==> Installing systemd service"
 if [ ! -f "$SCRIPT_DIR/rootfs/etc/systemd/system/mintkit.service" ]; then

@@ -12,6 +12,8 @@ if IS_LINUX:
 
 import pygame
 import mintfb
+import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS = 60
@@ -20,12 +22,9 @@ ZOOM = 12  # pixels per canvas pixel (32*12=384)
 CANVAS_OX = (SCREEN_W - CANVAS_W * ZOOM) // 2
 CANVAS_OY = 48
 
-BG     = (10,  26,  16)
-ACCENT = (61, 204, 112)
-DIM    = (90, 150, 105)
-WHITE  = (180, 240, 195)
-BORDER = (29, 100,  55)
-BAR    = ( 6,  13,   8)
+P = th.get()
+BG, ACCENT, DIM, WHITE, BORDER, BAR = (P["bg"], P["accent"], P["dim"],
+                                        P["white"], P["border"], P["bar"])
 
 PALETTE = [
     (0,   0,   0),   (255, 255, 255), (200,  50,  50), (50,  180,  50),
@@ -116,9 +115,7 @@ class PocketDraw:
         cx = CANVAS_OX + self.cx * ZOOM; cy = CANVAS_OY + self.cy * ZOOM
         pygame.draw.rect(s, ACCENT, (cx, cy, ZOOM, ZOOM), 2)
         # Top bar
-        pygame.draw.rect(s, BAR, (0, 0, SCREEN_W, 46))
-        pygame.draw.line(s, BORDER, (0, 46), (SCREEN_W, 46), 1)
-        s.blit(self.fonts["title"].render("POCKETDRAW", True, ACCENT), (8, 12))
+        style.header(s, "PocketDraw", self.fonts["menu"], P, height=46)
         # Palette swatch
         for i, col in enumerate(PALETTE):
             px = SCREEN_W - len(PALETTE) * 18 + i * 18 - 8; py = 12
@@ -126,7 +123,7 @@ class PocketDraw:
             if i == self.color_idx: pygame.draw.rect(s, ACCENT, (px, py, 16, 20), 2)
         # Tool indicator
         tool_col = ACCENT if self.tool == "draw" else (200, 80, 80)
-        s.blit(self.fonts["xs"].render(f"[{self.tool.upper()}]", True, tool_col), (8, 30))
+        s.blit(self.fonts["xs"].render(f"[{self.tool.upper()}]", True, tool_col), (150, 17))
         # Hints
         pygame.draw.line(s, BORDER, (0, SCREEN_H - 34), (SCREEN_W, SCREEN_H - 34), 1)
         hx = 6
@@ -145,9 +142,9 @@ def main():
     clock = pygame.time.Clock()
     fonts = {
         "big":   pygame.font.SysFont("Courier New", 36, bold=True),
-        "title": pygame.font.SysFont("Courier New", 20, bold=True),
-        "menu":  pygame.font.SysFont("Courier New", 19, bold=True),
-        "sm":    pygame.font.SysFont("Courier New", 13),
+        "title": pygame.font.SysFont("Courier New", 24, bold=True),
+        "menu":  pygame.font.SysFont("Courier New", 23, bold=True),
+        "sm":    pygame.font.SysFont("Courier New", 16),
         "xs":    pygame.font.SysFont("Courier New", 12),
     }
     app = PocketDraw(screen, fonts)

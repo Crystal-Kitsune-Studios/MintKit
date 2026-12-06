@@ -195,7 +195,14 @@ MintKit/
 - **Library** - browse and launch installed games and ROMs
 - **PocketMall** - download games, apps, emulators and media tools
 - **Friends** - local and online multiplayer, friend list
-- **Settings** - WiFi, brightness, volume, player name, system info
+- **Settings** - themes, WiFi, brightness, volume, and system info. On Home,
+  use left/right to adjust volume; Sound settings also provide volume controls.
+  In Display,
+  press Z to cycle the idle screen-sleep timeout from 1 minute to 1 hour or
+  Never. This explicit choice applies on battery and charging; the display
+  blanks but the Pi stays powered on, and a button press wakes it. The timeout
+  runs in the launcher and Settings, not while a game or other app owns the screen.
+  In Sound, press Z to turn home-menu music on or off.
 - **Media** - music and video player
 
 ---

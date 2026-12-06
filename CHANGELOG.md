@@ -1,3 +1,12 @@
+# v3.2.0 "Chocolate Mint" (6 December 2026)
+
+- Refresh the home screen, launcher menus and built-in apps with theme-aware console styling.
+- Add a controller-friendly calculator keypad and improve scrolling in longer lists.
+- Redesign the boot splash and screensavers, including Kitsune's moonlit landscape.
+- Add optional looping home music and a user-configurable screen-sleep timeout.
+- Add quick volume adjustment on Home and support the Pi's PCM mixer.
+- Include built-in apps in new images and publish updated PocketMall packages.
+
 # v3.0.0 (2 September 2026)
 
 - MintKit 3.0.0 Peppermint: manifest driven OTA, first boot installer, mintfb input bridge fix

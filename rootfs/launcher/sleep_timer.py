@@ -113,8 +113,9 @@ def sleep_now(screen, clock=None):
 class SleepTimer:
     """Drop this into the launcher loop to get automatic sleep."""
 
-    def __init__(self):
+    def __init__(self, before_screensaver=None):
         self._last_activity = time.monotonic()
+        self.before_screensaver = before_screensaver
         self._warned = False
         self._warn_start = 0.0
         self._cfg_timeout = DEFAULT_TIMEOUT
@@ -127,6 +128,10 @@ class SleepTimer:
 
     def idle_secs(self) -> float:
         return time.monotonic() - self._last_activity
+
+    def invalidate_config(self):
+        """Read a newly changed timeout on the next tick."""
+        self._cfg_read_at = -1e9
 
     def timeout(self) -> int:
         """Configured idle timeout in seconds, cached for CONFIG_TTL.

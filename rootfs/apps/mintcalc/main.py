@@ -13,6 +13,7 @@ import mintfb
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "launcher"))
 import themes as th
+import app_style as style
 
 SCREEN_W, SCREEN_H = 640, 480
 FPS    = 30
@@ -80,9 +81,9 @@ pygame.init()
 screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
 pygame.display.set_caption("Calculator")
 clock   = pygame.time.Clock()
-font_lg = pygame.font.SysFont("monospace", 15, bold=True)
-font_xl = pygame.font.SysFont("monospace", 22, bold=True)
-font_sm = pygame.font.SysFont("monospace", 11)
+font_lg = pygame.font.SysFont("monospace", 18, bold=True)
+font_xl = pygame.font.SysFont("monospace", 26, bold=True)
+font_sm = pygame.font.SysFont("monospace", 14)
 pygame.key.set_repeat(400, 60)
 
 tab       = 0  # 0=CALC 1=CONVERT
@@ -90,6 +91,10 @@ expr      = ""
 result    = ""
 error     = False
 history   = []
+pad_row, pad_col = 0, 0
+KEYPAD = (("7", "8", "9", "/"), ("4", "5", "6", "*"),
+          ("1", "2", "3", "-"), ("0", ".", "=", "+"),
+          ("C", "DEL", "(", ")"))
 
 cv_group  = 0
 cv_from   = 0
@@ -131,13 +136,22 @@ def do_convert():
         r = val * f_factor / t_factor
     cv_result = f"{round(r, 6):g}"
 
+def activate_key(label):
+    global expr, result, error
+    if label == "=":
+        do_calc()
+    elif label == "C":
+        expr, result, error = "", "", False
+    elif label == "DEL":
+        expr, error = expr[:-1], False
+    else:
+        expr += label
+        error = False
+
 def draw():
     p = th.get()
     screen.fill(p["bg"])
-    pygame.draw.rect(screen, p["bar"], (0, 0, SCREEN_W, HEADER))
-    pygame.draw.line(screen, p["border"], (0, HEADER), (SCREEN_W, HEADER))
-    title = font_lg.render("Calculator", True, p["accent"])
-    screen.blit(title, (PAD, (HEADER - title.get_height()) // 2))
+    style.header(screen, "Calculator", font_lg, p, HEADER)
     # Tabs
     tw = SCREEN_W // 2
     for i, name in enumerate(["CALC", "CONVERT"]):
@@ -153,16 +167,25 @@ def draw():
 
     if tab == 0:
         # Display
-        pygame.draw.rect(screen, p["card"], (PAD, cy, SCREEN_W - PAD * 2, 60), border_radius=4)
+        style.card(screen, (PAD, cy, SCREEN_W - PAD * 2, 60), p)
         col = (220, 60, 60) if error else p["white"]
         et = font_xl.render((expr or "0")[-22:] + "_", True, p["dim"])
         rt = font_xl.render(result or " ", True, col)
         screen.blit(et, (SCREEN_W - et.get_width() - PAD * 2, cy + 4))
         screen.blit(rt, (SCREEN_W - rt.get_width() - PAD * 2, cy + 30))
         cy += 68
-        for h in history:
-            ht = font_sm.render(h[:56], True, p["dim"])
-            screen.blit(ht, (PAD, cy)); cy += 18
+        key_w, key_h, gap = 86, 47, 6
+        for r, keys in enumerate(KEYPAD):
+            for c, label in enumerate(keys):
+                rect = (PAD + c * (key_w + gap), cy + r * (key_h + gap), key_w, key_h)
+                style.card(screen, rect, p, r == pad_row and c == pad_col)
+                text = font_lg.render(label, True, p["accent"] if (r, c) == (pad_row, pad_col) else p["white"])
+                screen.blit(text, (rect[0] + (key_w - text.get_width()) // 2, rect[1] + 13))
+        history_x = PAD + 4 * (key_w + gap) + 10
+        screen.blit(font_sm.render("RECENT", True, p["accent"]), (history_x, cy + 6))
+        for i, h in enumerate(history[:6]):
+            ht = font_sm.render(h[:22], True, p["dim"])
+            screen.blit(ht, (history_x, cy + 30 + i * 22))
     else:
         grp_name, _, units = CONVERT_GROUPS[cv_group]
         is_temp = grp_name == "Temp"
@@ -176,10 +199,7 @@ def draw():
         for label, val, idx in [(f"From ({from_u})", cv_input, 0),
                                  (f"To   ({to_u})",  cv_result, 2)]:
             sel = (cv_focus == idx) and idx == 0
-            bg  = tuple(min(255, c + 15) for c in p["card"]) if sel else p["card"]
-            pygame.draw.rect(screen, bg, (PAD, cy, SCREEN_W - PAD * 2, 44), border_radius=4)
-            if sel:
-                pygame.draw.rect(screen, p["accent"], (PAD, cy, SCREEN_W - PAD * 2, 44), 1, border_radius=4)
+            style.card(screen, (PAD, cy, SCREEN_W - PAD * 2, 44), p, sel)
             screen.blit(font_sm.render(label, True, p["dim"]), (PAD + 8, cy + 4))
             vt = font_lg.render((val + "_") if sel else val, True, p["white"])
             screen.blit(vt, (PAD + 8, cy + 22)); cy += 52
@@ -188,8 +208,8 @@ def draw():
         screen.blit(font_sm.render("TO unit:   ←→ (hold Tab)", True, p["dim"]), (PAD, cy))
 
     pygame.draw.line(screen, p["border"], (0, SCREEN_H - FOOTER), (SCREEN_W, SCREEN_H - FOOTER))
-    hints = [("0-9", "INPUT"), ("=↵", "CALC"), ("Del", "CLEAR"), ("Esc", "QUIT")] if tab == 0 \
-        else [("0-9", "INPUT"), ("←→", "UNIT"), ("Tab", "TO"), ("Esc", "QUIT")]
+    hints = [("↑↓←→", "MOVE"), ("Z", "PRESS"), ("Tab", "CONVERT"), ("Esc", "QUIT")] if tab == 0 \
+        else [("0-9", "INPUT"), ("←→", "UNIT"), ("Tab", "TO"), ("X", "CALC"), ("Esc", "QUIT")]
     hx = 6
     for key, act in hints:
         ki = font_sm.render(key, True, p["black"]); kw = ki.get_width() + 8
@@ -212,15 +232,20 @@ while running:
             elif event.key == pygame.K_ESCAPE:
                 running = False
             elif tab == 0:
-                if event.unicode and event.unicode in "0123456789.+-*/()^sincotaqrlbep":
+                if event.key == pygame.K_z: activate_key(KEYPAD[pad_row][pad_col])
+                elif event.key == pygame.K_UP: pad_row = (pad_row - 1) % len(KEYPAD)
+                elif event.key == pygame.K_DOWN: pad_row = (pad_row + 1) % len(KEYPAD)
+                elif event.key == pygame.K_LEFT: pad_col = (pad_col - 1) % len(KEYPAD[pad_row])
+                elif event.key == pygame.K_RIGHT: pad_col = (pad_col + 1) % len(KEYPAD[pad_row])
+                elif event.unicode and event.unicode in "0123456789.+-*/()^sincotaqrlbep":
                     expr += event.unicode; error = False
                 elif event.key in (pygame.K_RETURN, pygame.K_EQUALS): do_calc()
                 elif event.key == pygame.K_BACKSPACE: expr = expr[:-1]; error = False
                 elif event.key == pygame.K_DELETE: expr = ""; result = ""; error = False
-                elif event.key == pygame.K_LEFT: tab = 0
-                elif event.key == pygame.K_RIGHT: tab = 1
             else:
-                if event.unicode and event.unicode in "0123456789.":
+                if event.key == pygame.K_x:
+                    tab = 0
+                elif event.unicode and event.unicode in "0123456789.":
                     cv_input += event.unicode; do_convert()
                 elif event.key == pygame.K_BACKSPACE:
                     cv_input = cv_input[:-1]; do_convert()
